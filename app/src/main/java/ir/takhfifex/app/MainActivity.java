@@ -1,4 +1,3 @@
-
 package ir.takhfifex.app;
 
 import android.app.Activity;
@@ -35,12 +34,51 @@ public class MainActivity extends Activity {
     @Override
     public void onCreate(Bundle b) {
         super.onCreate(b);
-        loadFonts();
-        getWindow().setStatusBarColor(RED);
+        getWindow().setStatusBarColor(Color.WHITE);
         getWindow().setNavigationBarColor(Color.WHITE);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR |
+            View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        );
+        showSplash();
+        loadFonts();
         buildShell();
         loadData();
+    }
+
+    // صفحه شروع: لوگو تا زمان آماده شدن اطلاعات نمایش داده می‌شود.
+    private void showSplash() {
+        FrameLayout frame=new FrameLayout(this);
+        frame.setBackgroundColor(Color.WHITE);
+
+        ImageView logo=new ImageView(this);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        try {
+            InputStream input=getAssets().open("takhfifex_splash.jpg");
+            android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeStream(input);
+            input.close();
+            if(bitmap!=null) logo.setImageBitmap(bitmap);
+        } catch(Exception e) {
+            TextView fallback=txt("تخفیفکس",30,RED,true);
+            fallback.setGravity(Gravity.CENTER);
+            frame.addView(fallback,new FrameLayout.LayoutParams(-1,-1));
+        }
+
+        frame.addView(logo,new FrameLayout.LayoutParams(-1,-1));
+
+        ProgressBar progress=new ProgressBar(this);
+        FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(
+            dp(34),dp(34),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL
+        );
+        pp.bottomMargin=dp(35);
+        frame.addView(progress,pp);
+        setContentView(frame);
+    }
+
+    private void showHome() {
+        root.setAlpha(0f);
+        setContentView(root);
+        root.animate().alpha(1f).setDuration(300).start();
     }
 
     private void loadFonts() {
@@ -56,368 +94,3 @@ public class MainActivity extends Activity {
     private void buildShell() {
         root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
-        setContentView(root);
-
-        LinearLayout header=new LinearLayout(this);
-        header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(dp(18),dp(15),dp(18),dp(16));
-        header.setBackgroundColor(RED);
-        root.addView(header);
-
-        TextView logo=txt("تخفیفکس",24,Color.WHITE,true);
-        header.addView(logo);
-
-        TextView slogan=txt("کشف بهترین تخفیف‌ها",12,0xFFFFE5EA,false);
-        slogan.setPadding(0,dp(1),0,dp(12));
-        header.addView(slogan);
-
-        searchInput=new EditText(this);
-        searchInput.setSingleLine(true);
-        searchInput.setTextSize(14);
-        searchInput.setHint("جستجوی فروشگاه یا کد تخفیف");
-        searchInput.setHintTextColor(0xFF9696A0);
-        searchInput.setTextColor(DARK);
-        searchInput.setTypeface(regular);
-        searchInput.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
-        searchInput.setPadding(dp(14),0,dp(14),0);
-        searchInput.setBackground(bg(Color.WHITE,14));
-        searchInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        header.addView(searchInput,new LinearLayout.LayoutParams(-1,dp(48)));
-
-        ScrollView scroll=new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setClipToPadding(false);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-
-        content=new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16),dp(4),dp(16),dp(24));
-        scroll.addView(content);
-
-        TextView loading=txt("در حال دریافت تخفیف‌ها...",14,MUTED,false);
-        loading.setGravity(Gravity.CENTER);
-        loading.setPadding(0,dp(35),0,dp(35));
-        content.addView(loading);
-
-        searchInput.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s,int st,int c,int a) {}
-            public void onTextChanged(CharSequence s,int st,int before,int count) {
-                renderDiscounts(s.toString());
-            }
-            public void afterTextChanged(Editable e) {}
-        });
-    }
-
-    private void loadData() {
-        final Future<JSONArray> d=executor.submit(()->getArray("discount?per_page=50&page=1&orderby=date&order=desc"));
-        final Future<JSONArray> c=executor.submit(()->getArray("discount_category?per_page=100&hide_empty=true"));
-        final Future<JSONArray> s=executor.submit(()->getArray("shop?per_page=100&hide_empty=true"));
-
-        executor.execute(()->{
-            try {
-                JSONArray dd=d.get(),cc=c.get(),ss=s.get();
-                main.post(()->{
-                    discounts=dd;
-                    categories=cc;
-                    shops=ss;
-                    renderHome();
-                });
-            } catch(Exception e) {
-                main.post(()->{
-                    content.removeAllViews();
-                    TextView t=txt("دریافت اطلاعات با خطا مواجه شد. اتصال اینترنت را بررسی کنید.",14,MUTED,false);
-                    content.addView(t);
-                    Button b=new Button(this);
-                    b.setText("تلاش دوباره");
-                    b.setOnClickListener(v->loadData());
-                    content.addView(b);
-                });
-            }
-        });
-    }
-
-    private JSONArray getArray(String path)throws Exception {
-        HttpURLConnection c=(HttpURLConnection)new URL(API+path).openConnection();
-        c.setRequestMethod("GET");
-        c.setConnectTimeout(12000);
-        c.setReadTimeout(15000);
-        c.setRequestProperty("Accept","application/json");
-        int code=c.getResponseCode();
-        if(code<200||code>=300) throw new Exception("HTTP "+code);
-
-        StringBuilder out=new StringBuilder();
-        try(BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))) {
-            String line;
-            while((line=r.readLine())!=null) out.append(line);
-        } finally {
-            c.disconnect();
-        }
-        return new JSONArray(out.toString());
-    }
-
-    private void renderHome() {
-        content.removeAllViews();
-
-        section("دسته‌بندی‌ها");
-        HorizontalScrollView cs=new HorizontalScrollView(this);
-        cs.setHorizontalScrollBarEnabled(false);
-        cs.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-
-        LinearLayout cr=new LinearLayout(this);
-        cr.setOrientation(LinearLayout.HORIZONTAL);
-        cr.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-
-        addChip(cr,"همه","");
-        for(int i=0;i<categories.length();i++) {
-            JSONObject x=categories.optJSONObject(i);
-            if(x!=null) addChip(cr,x.optString("name"),String.valueOf(x.optInt("id")));
-        }
-        cs.addView(cr);
-        content.addView(cs);
-
-        section("فروشگاه‌های منتخب");
-        HorizontalScrollView ss=new HorizontalScrollView(this);
-        ss.setHorizontalScrollBarEnabled(false);
-        ss.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-
-        LinearLayout sr=new LinearLayout(this);
-        sr.setOrientation(LinearLayout.HORIZONTAL);
-        sr.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-
-        int n=0;
-        for(int i=0;i<shops.length()&&n<12;i++) {
-            JSONObject x=shops.optJSONObject(i);
-            if(x==null||!"1".equals(x.optString("show_homepage","1"))||x.optInt("count")==0) continue;
-
-            TextView v=txt(x.optString("name"),12,DARK,true);
-            v.setGravity(Gravity.CENTER);
-            v.setPadding(dp(16),dp(10),dp(16),dp(10));
-            v.setBackground(bg(Color.WHITE,12));
-
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(44));
-            p.setMargins(dp(4),0,dp(4),0);
-            sr.addView(v,p);
-            n++;
-        }
-        ss.addView(sr);
-        content.addView(ss);
-
-        section("جدیدترین تخفیف‌ها");
-        discountList=new LinearLayout(this);
-        discountList.setOrientation(LinearLayout.VERTICAL);
-        content.addView(discountList);
-
-        renderDiscounts(searchInput==null?"":searchInput.getText().toString());
-
-        TextView footer=txt("تخفیفکس؛ کشف بهترین تخفیف‌ها",11,MUTED,false);
-        footer.setGravity(Gravity.CENTER);
-        footer.setPadding(0,dp(22),0,0);
-        content.addView(footer);
-    }
-
-    private void addChip(LinearLayout row,String label,String id) {
-        TextView v=txt(label,12,id.equals(activeCategory)?Color.WHITE:DARK,true);
-        v.setGravity(Gravity.CENTER);
-        v.setPadding(dp(15),dp(9),dp(15),dp(9));
-        v.setBackground(bg(id.equals(activeCategory)?RED:Color.WHITE,22));
-
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(40));
-        p.setMargins(dp(4),0,dp(4),0);
-        row.addView(v,p);
-
-        v.setOnClickListener(w->{
-            activeCategory=id;
-            renderHome();
-        });
-    }
-
-    private void renderDiscounts(String query) {
-        if(discountList==null) return;
-        discountList.removeAllViews();
-
-        int count=0;
-        for(int i=0;i<discounts.length();i++) {
-            JSONObject d=discounts.optJSONObject(i);
-            if(d==null) continue;
-
-            if(!activeCategory.isEmpty()&&!containsId(d.optJSONArray("discount_category"),activeCategory)) continue;
-
-            String title=strip(d.optString("title"));
-            JSONObject m=d.optJSONObject("meta");
-            if(m==null) m=new JSONObject();
-
-            String code=m.optString("_discount_code","");
-            String hay=(title+" "+code).toLowerCase(Locale.ROOT);
-
-            if(!query.trim().isEmpty()&&!hay.contains(query.trim().toLowerCase(Locale.ROOT))) continue;
-
-            discountList.addView(card(title,m));
-            count++;
-        }
-
-        if(count==0) {
-            TextView e=txt("موردی با این مشخصات پیدا نشد.",13,MUTED,false);
-            e.setGravity(Gravity.CENTER);
-            e.setPadding(0,dp(25),0,dp(25));
-            discountList.addView(e);
-        }
-    }
-
-    private View card(String title,JSONObject m) {
-        LinearLayout card=new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(15),dp(14),dp(15),dp(14));
-        card.setBackground(bg(Color.WHITE,16));
-        card.setElevation(dp(1));
-
-        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);
-        cp.setMargins(0,0,0,dp(11));
-        card.setLayoutParams(cp);
-
-        TextView name=txt(title,14,DARK,true);
-        name.setGravity(Gravity.RIGHT);
-        name.setLineSpacing(dp(2),1f);
-        card.addView(name);
-
-        String amount=m.optString("_discount_amount","");
-        String type=m.optString("_discount_type","");
-        String offer="";
-
-        if(!amount.isEmpty()&&!"0".equals(amount)) {
-            offer=amount;
-            if("thousand".equals(type)) offer+=" هزار تومان تخفیف";
-            else if("percent".equals(type)) offer+="٪ تخفیف";
-            else offer+=" تخفیف";
-        }
-
-        if(!offer.isEmpty()) {
-            TextView a=txt(offer,13,RED,true);
-            a.setPadding(0,dp(7),0,dp(9));
-            card.addView(a);
-        }
-
-        String expiry=m.optString("_discount_expiry","");
-        if(!expiry.isEmpty()) {
-            TextView e=txt("مهلت استفاده: "+expiry,10,MUTED,false);
-            e.setPadding(0,0,0,dp(8));
-            card.addView(e);
-        }
-
-        String code=m.optString("_discount_code","");
-        String link=m.optString("_discount_link","");
-
-        if(!code.isEmpty()) {
-            TextView label=txt("کد تخفیف",10,MUTED,false);
-            label.setPadding(0,dp(3),0,dp(6));
-            card.addView(label);
-
-            LinearLayout row=new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setPadding(dp(10),dp(8),dp(10),dp(8));
-            row.setBackground(bg(0xFFFFF0F3,11));
-
-            TextView cv=txt(code,16,DARK,true);
-            cv.setGravity(Gravity.CENTER);
-            cv.setLetterSpacing(0.06f);
-            row.addView(cv,new LinearLayout.LayoutParams(0,dp(38),1));
-
-            TextView copy=txt("کپی کد و مشاهده تخفیف",11,Color.WHITE,true);
-            copy.setGravity(Gravity.CENTER);
-            copy.setPadding(dp(13),dp(11),dp(13),dp(11));
-            copy.setBackground(bg(RED,9));
-
-            row.addView(copy);
-            row.setOnClickListener(v->copyAndOpen(code,link));
-            card.addView(row);
-
-        } else {
-            TextView no=txt("برای این تخفیف کدی ثبت نشده است.",11,MUTED,false);
-            no.setPadding(0,dp(8),0,0);
-            card.addView(no);
-
-            if(!link.isEmpty()) {
-                TextView go=txt("مشاهده تخفیف",12,RED,true);
-                go.setPadding(0,dp(10),0,0);
-                go.setOnClickListener(v->openLink(link));
-                card.addView(go);
-            }
-        }
-
-        return card;
-    }
-
-    // اصلاح‌شده: استفاده از نام کامل ClipboardManager برای رفع تداخل کلاس‌ها
-    private void copyAndOpen(String code,String link) {
-        android.content.ClipboardManager cm =
-                (android.content.ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
-
-        cm.setPrimaryClip(ClipData.newPlainText("کد تخفیف",code));
-        Toast.makeText(this,"کد تخفیف کپی شد",Toast.LENGTH_SHORT).show();
-
-        if(link!=null&&!link.trim().isEmpty()) openLink(link);
-    }
-
-    private void openLink(String link) {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(link)));
-        } catch(Exception e) {
-            Toast.makeText(this,"امکان باز کردن لینک وجود ندارد",Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private boolean containsId(JSONArray a,String id) {
-        if(a==null) return false;
-        for(int i=0;i<a.length();i++) {
-            if(String.valueOf(a.optInt(i)).equals(id)) return true;
-        }
-        return false;
-    }
-
-    private String strip(String s) {
-        try {
-            return new JSONObject(s).optString("rendered",s)
-                    .replaceAll("<[^>]*>","")
-                    .replace("&amp;","&")
-                    .replace("&#8211;","–")
-                    .replace("&#8217;","’").trim();
-        } catch(Exception e) {
-            return s.replaceAll("<[^>]*>","").trim();
-        }
-    }
-
-    private void section(String s) {
-        TextView t=txt(s,15,DARK,true);
-        t.setGravity(Gravity.RIGHT);
-        t.setPadding(0,dp(19),0,dp(10));
-        content.addView(t);
-    }
-
-    private TextView txt(String s,int size,int color,boolean isBold) {
-        TextView t=new TextView(this);
-        t.setText(s);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        t.setTypeface(isBold?bold:regular);
-        t.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
-        return t;
-    }
-
-    private GradientDrawable bg(int color,int radius) {
-        GradientDrawable d=new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(dp(radius));
-        return d;
-    }
-
-    private int dp(int v) {
-        return (int)(v*getResources().getDisplayMetrics().density+0.5f);
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        executor.shutdownNow();
-    }
-}
